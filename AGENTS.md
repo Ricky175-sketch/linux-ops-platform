@@ -100,12 +100,14 @@ linux-ops-platform/
 - Jenkins 容器需要挂载 `/var/run/docker.sock` 才能操作宿主 Docker。
 - 本机已安装 Docker Desktop 与 compose v2.34；运行任何 docker 命令前确认 Docker Desktop 已启动（`docker version` 能连上 daemon）。
 - 直连 Docker Hub 超时，但 `~/.docker/daemon.json` 已配置阿里云镜像，拉取走镜像即可；镜像标签若拉取失败，优先换一个已知稳定标签。
+- Mosquitto 镜像 `eclipse-mosquitto:2` 实际为 **2.1.4**。已实测的行为：`%c` / `%u` 只在 `pattern` 行替换；订阅阶段的 ACL 检查宽松（SUBACK 可能返回授权），真正的隔离在投递时按主题过滤；`Denied PUBLISH` 日志为 debug 级别（排查时临时加 `log_type debug`）；同一 client id 的新连接会踢掉旧连接，测试时注意订阅端与发布端不要同 id。验证 ACL 用「订阅方实际收到什么」的黑盒方法，不要依赖日志。
+- mosquitto 启动时提示 passwd / acl 文件 world readable 的警告，当前版本仅警告不拒绝；若未来版本拒绝加载，改为容器启动时把文件复制到数据卷并修正属主。
 
 ## 7. 当前进度
 
 | 阶段 | 名称 | 状态 |
 |---|---|---|
-| 0 | 工程脚手架 | 已完成，待本地验收 |
+| 0 | 工程脚手架 | 已完成，已验收（2026-12-18） |
 | 1 | Agent 采集核心 | 未开始 |
 | 2 | 通信最小闭环 | 未开始 |
 | 3 | 指令下发与双通道 | 未开始 |
@@ -128,4 +130,4 @@ linux-ops-platform/
 | ADR-006 | 前端采用 Vue3 管理后台 | 所有者选择 | 2026-12-15 |
 | ADR-007 | Agent：C++20、epoll 事件循环 + 线程池、libmosquitto / libcurl / nlohmann / spdlog / GoogleTest；eBPF 作为进阶目标 | 所有者确认 | 2026-12-15 |
 | ADR-008 | 部署使用 docker-compose，不用 k8s | 单机即可完整演示 | 2026-12-15 |
-| ADR-009 | Mosquitto 核心版用共享账号 + 按 client id 的 ACL 隔离；Dynamic Security 留进阶 | 先闭环再补强安全；%c 隔离可避免设备间串扰 | 2026-12-15 |
+| ADR-009 | Mosquitto 核心版用共享账号 + 按 client id 的 ACL 隔离（`pattern` 行）；Dynamic Security 留进阶 | 先闭环再补强安全；`%c` 只在 pattern 行替换，user 块内的 topic 行不替换（已在 2.1.4 实测） | 2026-12-18 |

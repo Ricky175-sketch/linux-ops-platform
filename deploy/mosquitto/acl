@@ -1,4 +1,10 @@
-# Mosquitto ACL
+# Mosquitto ACL（已在 2.1.4 上验证）
+#
+# 注意：
+# - %c（client id）/ %u（username）只在 pattern 行中替换，user 块内的 topic 行不会替换。
+# - pattern 行对所有已认证客户端生效，因此 Agent 必须把 device_id 作为 MQTT client id。
+# - 订阅阶段的 ACL 检查较宽松（SUBACK 可能返回授权），真正的隔离在消息投递时按主题过滤。
+# - 拒绝日志（Denied PUBLISH）在 2.1 为 debug 级别，排查时临时加 log_type debug。
 
 # 后端：读取所有 Agent 上报，下发指令与配置
 user backend
@@ -6,14 +12,13 @@ topic read agent/#
 topic write cmd/#
 topic write cfg/#
 
-# Agent（核心版共用账号）
-# %c 会被替换为 client id。Agent 以 device_id 作为 client id，
-# 因此每台设备只能发布 / 订阅自己的主题，不会互相串扰。
-# 进阶版改为 Dynamic Security 按设备授权。
+# Agent（核心版共用账号）：只能发布 / 订阅自己 device_id 下的主题
+pattern write agent/%c/telemetry
+pattern write agent/%c/heartbeat
+pattern write agent/%c/cmd_result
+pattern read cmd/%c
+pattern read cfg/%c
+
+# 健康检查使用 $SYS/broker/version
 user agent
-topic write agent/%c/telemetry
-topic write agent/%c/heartbeat
-topic write agent/%c/cmd_result
-topic read cmd/%c
-topic read cfg/%c
 topic read $SYS/broker/version
