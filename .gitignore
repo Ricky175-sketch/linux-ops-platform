@@ -1,0 +1,50 @@
+# ---- OS / IDE ----
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# ---- 密钥与生成文件（不要提交） ----
+deploy/.env
+deploy/mosquitto/passwd
+
+# ---- C++ / CMake ----
+agent/build/
+agent/out/
+build/
+out/
+*.o
+*.a
+*.so
+*.d
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+*.gcda
+*.gcno
+*.profraw
+*.tsan_log.*
+
+# ---- Go ----
+backend/bin/
+backend/server
+backend/vendor/
+*.test
+*.out
+
+# ---- Node / Vue ----
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+allure-results/
+
+# ---- Jenkins ----
+ci/jenkins_home/

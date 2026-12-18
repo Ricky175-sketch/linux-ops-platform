@@ -1,0 +1,19 @@
+# Mosquitto ACL
+
+# 后端：读取所有 Agent 上报，下发指令与配置
+user backend
+topic read agent/#
+topic write cmd/#
+topic write cfg/#
+
+# Agent（核心版共用账号）
+# %c 会被替换为 client id。Agent 以 device_id 作为 client id，
+# 因此每台设备只能发布 / 订阅自己的主题，不会互相串扰。
+# 进阶版改为 Dynamic Security 按设备授权。
+user agent
+topic write agent/%c/telemetry
+topic write agent/%c/heartbeat
+topic write agent/%c/cmd_result
+topic read cmd/%c
+topic read cfg/%c
+topic read $SYS/broker/version

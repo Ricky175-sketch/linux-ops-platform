@@ -1,0 +1,30 @@
+# golangci-lint v2 配置（阶段 2 安装工具时验证）
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - revive
+    - misspell
+    - gocritic
+  settings:
+    revive:
+      severity: warning
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
