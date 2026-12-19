@@ -42,10 +42,12 @@
 ```
 linux-ops-platform/
 ├── AGENTS.md                 # 本文件
+├── Makefile                  # agent-build / agent-test / agent-dump / agent-run / infra-*（make help）
 ├── README.md
 ├── docs/                     # 设计文档、实施计划、API 文档
 ├── agent/                    # C++ Agent
 │   ├── CMakeLists.txt
+│   ├── Dockerfile            # build -> test -> runtime 三阶段；基础镜像由 ARG BASE_IMAGE 注入
 │   ├── src/                  # app/ core/ collectors/ comm/ exec/ upgrade/ config/ util/
 │   ├── tests/
 │   └── packaging/            # systemd unit、默认配置
@@ -98,8 +100,11 @@ linux-ops-platform/
 - Agent 容器需要 `pid: host` 才能看到宿主机进程；容器内 `/proc/stat`、`/proc/meminfo` 反映宿主机整体，`/proc/[pid]` 默认只看到容器内进程。
 - 容器内 `statvfs("/")` 看到的是 overlay 文件系统，如需宿主机磁盘统计，需绑定挂载宿主根目录（只读）后对该路径 statvfs。
 - Jenkins 容器需要挂载 `/var/run/docker.sock` 才能操作宿主 Docker。
-- 本机已安装 Docker Desktop 与 compose v2.34；运行任何 docker 命令前确认 Docker Desktop 已启动（`docker version` 能连上 daemon）。
-- 直连 Docker Hub 超时，但 `~/.docker/daemon.json` 已配置阿里云镜像，拉取走镜像即可；镜像标签若拉取失败，优先换一个已知稳定标签。
+- 本机已安装 Docker Desktop（Apple Silicon，容器为 linux/arm64）与 compose v2.34；运行任何 docker 命令前确认 Docker Desktop 已启动（`docker version` 能连上 daemon）。
+- Agent 全部构建 / 测试命令见根目录 `Makefile`（`make help`）。首次 `make agent-test` 需在容器内 apt 安装依赖，约 9 分钟，之后走 Docker 层缓存；每次源码改动会全量重新编译（约 1 分钟）。
+- Docker Hub 拉取（2026-12-18 实测）：直连 registry-1.docker.io 超时；`~/.docker/daemon.json` 里的阿里云加速器对 library 镜像（如 `ubuntu`）返回 403。可用的公共镜像站：`docker.m.daocloud.io`、`docker.1ms.run`、`dockerproxy.net`、`hub.rat.dev`、`docker.1panel.live`（可用 `docker pull <站点>/library/<镜像>:<tag>` 验证）。Agent 基础镜像通过 `BASE_IMAGE` 构建参数注入（ADR-011）；其它服务镜像拉取失败时，同样可用「镜像站/仓库/镜像:tag」拉取后 `docker tag` 成 compose 引用的名字。
+- Dockerfile 中不要写 `# syntax=docker/dockerfile:1`：该指令会额外拉取 `docker/dockerfile:1` 镜像，镜像站对它返回 403 导致构建失败；BuildKit 内置前端已够用。
+- Docker Desktop 的「宿主」是一台 Linux 虚拟机（8 核 / 7.7 GiB）：Agent 容器 `pid: host` 看到的是该虚拟机的进程，`/:/host:ro` 挂载的是虚拟机根文件系统，`statvfs("/")` 看到的是其虚拟磁盘；在真实 Linux 主机上部署时同样的配置看到的就是真实主机。
 - Mosquitto 镜像 `eclipse-mosquitto:2` 实际为 **2.1.4**。已实测的行为：`%c` / `%u` 只在 `pattern` 行替换；订阅阶段的 ACL 检查宽松（SUBACK 可能返回授权），真正的隔离在投递时按主题过滤；`Denied PUBLISH` 日志为 debug 级别（排查时临时加 `log_type debug`）；同一 client id 的新连接会踢掉旧连接，测试时注意订阅端与发布端不要同 id。验证 ACL 用「订阅方实际收到什么」的黑盒方法，不要依赖日志。
 - mosquitto 启动时提示 passwd / acl 文件 world readable 的警告，当前版本仅警告不拒绝；若未来版本拒绝加载，改为容器启动时把文件复制到数据卷并修正属主。
 
@@ -108,7 +113,7 @@ linux-ops-platform/
 | 阶段 | 名称 | 状态 |
 |---|---|---|
 | 0 | 工程脚手架 | 已完成，已验收（2026-12-18） |
-| 1 | Agent 采集核心 | 未开始 |
+| 1 | Agent 采集核心 | 已完成，待验收（2026-12-18） |
 | 2 | 通信最小闭环 | 未开始 |
 | 3 | 指令下发与双通道 | 未开始 |
 | 4 | 告警与自动处置 | 未开始 |
@@ -116,7 +121,13 @@ linux-ops-platform/
 | 6 | 测试与 CI/CD | 未开始 |
 | 7 | 打磨与面试准备 | 未开始 |
 
-**已完成事项**：2026-12-15 完成需求与架构设计（docs/01）、分阶段实施计划（docs/02）、本文件；同日完成阶段 0 工程脚手架（compose 基础设施、Mosquitto 认证与 ACL、Grafana provisioning、lint 配置、git 初始化）。
+**已完成事项**：2026-12-15 完成需求与架构设计（docs/01）、分阶段实施计划（docs/02）、本文件；同日完成阶段 0 工程脚手架（compose 基础设施、Mosquitto 认证与 ACL、Grafana provisioning、lint 配置、git 初始化）。2026-12-18 完成阶段 1 Agent 采集核心：`agent/src/core`（epoll EventLoop + ThreadPool）、`agent/src/collectors`（六个采集器 + ProcReader + CollectorRegistry）、`agent/src/config`、`agent/src/util`、`agent/src/model/Metrics.hpp`（遥测 JSON 结构以此文件的 `to_json` 为准）、`agent/src/app`（Agent 生命周期 + `--dump`）、`agent/tests`（33 个 GoogleTest 用例 + fixtures）、`agent/Dockerfile`、根 `Makefile`、compose 中的 agent 服务。
+
+**阶段 1 关键实现约定（阶段 2 起依赖）**
+- 遥测 JSON 顶层字段：`timestamp`（epoch 毫秒）、`interval_ms`、`cpu`、`memory`、`disks`、`disk_io`、`network`、`processes`；`cpu.per_core[]` 元素为 `{ "core": n, "times": {...} }`。
+- 差值类指标（CPU 百分比、磁盘 IO 速率、网卡速率、进程 CPU%）需要两次采样，第一轮输出 0；`--dump` 内部间隔 500ms 采两次后输出。
+- `EventLoop` 必须在 `ThreadPool` 之前构造（EventLoop 构造时屏蔽信号，之后创建的线程继承屏蔽字，信号统一由 signalfd 处理）。
+- 采集器接口 `IMetricCollector{ name(), collect(MetricsSnapshot&), reset() }`，时间源通过 `NowFn` 注入、`/proc` 根路径通过 `ProcReader::setRoot` 注入，便于测试。
 
 ## 8. 决策记录
 
@@ -131,3 +142,6 @@ linux-ops-platform/
 | ADR-007 | Agent：C++20、epoll 事件循环 + 线程池、libmosquitto / libcurl / nlohmann / spdlog / GoogleTest；eBPF 作为进阶目标 | 所有者确认 | 2026-12-15 |
 | ADR-008 | 部署使用 docker-compose，不用 k8s | 单机即可完整演示 | 2026-12-15 |
 | ADR-009 | Mosquitto 核心版用共享账号 + 按 client id 的 ACL 隔离（`pattern` 行）；Dynamic Security 留进阶 | 先闭环再补强安全；`%c` 只在 pattern 行替换，user 块内的 topic 行不替换（已在 2.1.4 实测） | 2026-12-18 |
+| ADR-010 | Agent 依赖全部用 Ubuntu 24.04 系统包（apt），不用 CMake FetchContent | 本机访问 GitHub 慢，系统包构建快且可复现 | 2026-12-18 |
+| ADR-011 | Agent 镜像基础镜像由构建参数 `BASE_IMAGE` 注入：Dockerfile 默认 `ubuntu:24.04`；Makefile 与 compose 默认 `docker.m.daocloud.io/library/ubuntu:24.04`，可在 `deploy/.env` 用 `AGENT_BASE_IMAGE` 覆盖 | 阿里云加速器对 library 镜像返回 403、直连 Docker Hub 超时；保持 Dockerfile 可移植的同时让本机可构建 | 2026-12-18 |
+| ADR-012 | Agent 在容器内前台运行，不做守护进程化；空配置文件视为全部默认值 | 容器由 Docker 管理生命周期；`restart: unless-stopped` 足够 | 2026-12-18 |

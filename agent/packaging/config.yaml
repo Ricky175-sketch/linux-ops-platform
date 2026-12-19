@@ -1,0 +1,34 @@
+# lops-agent 默认配置
+
+# /proc 根路径。测试时可指向 fixtures 目录；一般保持 /proc
+proc_root: /proc
+
+log:
+  level: info          # trace / debug / info / warn / error / off
+  file: ""             # 为空输出到 stderr；填路径则写入文件
+
+collect:
+  interval_ms: 5000    # 采集间隔，不小于 100
+
+  cpu:
+    enabled: true
+    per_core: true     # 是否采集每个核心的明细
+
+  memory:
+    enabled: true
+
+  disk:
+    enabled: true
+    mounts:            # 需要统计容量的挂载点
+      - "/"
+
+  load:
+    enabled: true
+
+  network:
+    enabled: true
+    interfaces: []     # 为空表示除 lo 以外的全部网卡
+
+  processes:
+    enabled: true
+    top_n: 10          # CPU / 内存 Top-N，1~100

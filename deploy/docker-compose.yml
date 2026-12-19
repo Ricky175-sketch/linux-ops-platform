@@ -115,6 +115,24 @@ services:
       retries: 5
       start_period: 20s
 
+  # ===================== Agent（阶段 1） =====================
+  agent:
+    build:
+      context: ../agent
+      args:
+        # 国内网络直连 Docker Hub 不稳定，默认经镜像站拉取基础镜像；可在 deploy/.env 中覆盖
+        BASE_IMAGE: ${AGENT_BASE_IMAGE:-docker.m.daocloud.io/library/ubuntu:24.04}
+    image: linux-ops-platform/agent:dev
+    container_name: lop-agent
+    restart: unless-stopped
+    # 共享宿主 PID 命名空间：容器内 /proc 即可看到全部宿主进程（Docker Desktop 下为 Linux 虚拟机的进程）
+    pid: host
+    volumes:
+      - ../agent/packaging/config.yaml:/etc/lops/agent.yaml:ro
+      # 宿主根文件系统只读挂载：用于读取宿主路径（如 /host/proc、/host/etc），可按需在配置中引用
+      - /:/host:ro
+    command: ["--config", "/etc/lops/agent.yaml"]
+
 volumes:
   mosquitto_data:
   mosquitto_log:
